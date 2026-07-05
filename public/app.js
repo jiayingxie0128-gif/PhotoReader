@@ -1,6 +1,10 @@
 const MIN_IMAGES = 5;
 const MAX_IMAGES = 20;
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
+const COMPRESS_MAX_EDGE = 1600;
+const COMPRESS_TARGET_SIZE = 520 * 1024;
+const COMPRESS_MIN_QUALITY = 0.46;
+const COMPRESS_START_QUALITY = 0.78;
 const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 const input = document.querySelector("#imageInput");
@@ -125,10 +129,13 @@ async function analyze() {
   setMessage("正在认真读 TA 的朋友圈...");
   render();
 
-  const formData = new FormData();
-  images.forEach((image) => formData.append("images", image.file, image.file.name));
-
   try {
+    const formData = new FormData();
+    const compressedImages = await Promise.all(images.map((image) => compressImage(image.file)));
+    compressedImages.forEach((file, index) => {
+      formData.append("images", file, `moment-${index + 1}.jpg`);
+    });
+
     const response = await fetch("/api/analyze", {
       method: "POST",
       body: formData
@@ -205,6 +212,51 @@ function getHttpErrorMessage(status, responseText) {
     return responseText;
   }
   return "分析失败，请稍后重试。";
+}
+
+async function compressImage(file) {
+  const image = await loadImage(file);
+  const scale = Math.min(1, COMPRESS_MAX_EDGE / Math.max(image.width, image.height));
+  const width = Math.max(1, Math.round(image.width * scale));
+  const height = Math.max(1, Math.round(image.height * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d", { alpha: false });
+  context.fillStyle = "#fff";
+  context.fillRect(0, 0, width, height);
+  context.drawImage(image, 0, 0, width, height);
+  URL.revokeObjectURL(image.src);
+
+  let quality = COMPRESS_START_QUALITY;
+  let blob = await canvasToBlob(canvas, quality);
+  while (blob.size > COMPRESS_TARGET_SIZE && quality > COMPRESS_MIN_QUALITY) {
+    quality = Math.max(COMPRESS_MIN_QUALITY, quality - 0.08);
+    blob = await canvasToBlob(canvas, quality);
+  }
+
+  return new File([blob], file.name.replace(/\.[^.]+$/, ".jpg"), { type: "image/jpeg" });
+}
+
+function loadImage(file) {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error("图片读取失败，请换一张图片试试。"));
+    image.src = URL.createObjectURL(file);
+  });
+}
+
+function canvasToBlob(canvas, quality) {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      if (blob) {
+        resolve(blob);
+      } else {
+        reject(new Error("图片压缩失败，请稍后重试。"));
+      }
+    }, "image/jpeg", quality);
+  });
 }
 
 render();
