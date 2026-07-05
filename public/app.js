@@ -1,0 +1,188 @@
+const MIN_IMAGES = 5;
+const MAX_IMAGES = 20;
+const MAX_FILE_SIZE = 10 * 1024 * 1024;
+const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+
+const input = document.querySelector("#imageInput");
+const countText = document.querySelector("#countText");
+const message = document.querySelector("#message");
+const previewGrid = document.querySelector("#previewGrid");
+const analyzeButton = document.querySelector("#analyzeButton");
+const clearButton = document.querySelector("#clearButton");
+const reanalyzeButton = document.querySelector("#reanalyzeButton");
+const loading = document.querySelector("#loading");
+const result = document.querySelector("#result");
+const resultGrid = document.querySelector("#resultGrid");
+
+let images = [];
+let isAnalyzing = false;
+
+const resultSections = [
+  ["summary", "TA 给人的整体感觉"],
+  ["interests", "可能的兴趣与生活重心"],
+  ["topics", "适合的聊天切入点"],
+  ["strategy", "推进关系的策略"],
+  ["warnings", "不建议做的事"],
+  ["openers", "可直接发送的开场白"]
+];
+
+input.addEventListener("change", () => {
+  addFiles(Array.from(input.files || []));
+  input.value = "";
+});
+
+analyzeButton.addEventListener("click", analyze);
+reanalyzeButton.addEventListener("click", analyze);
+clearButton.addEventListener("click", clearImages);
+
+function addFiles(files) {
+  clearMessage();
+
+  for (const file of files) {
+    const error = validateFile(file);
+    if (error) {
+      setMessage(error, true);
+      continue;
+    }
+
+    if (images.length >= MAX_IMAGES) {
+      setMessage(`最多支持上传 ${MAX_IMAGES} 张图片。`, true);
+      break;
+    }
+
+    images.push({
+      id: crypto.randomUUID(),
+      file,
+      url: URL.createObjectURL(file)
+    });
+  }
+
+  render();
+}
+
+function validateFile(file) {
+  if (!ALLOWED_TYPES.has(file.type)) {
+    return "仅支持 JPG、PNG、WEBP 格式图片。";
+  }
+  if (file.size > MAX_FILE_SIZE) {
+    return "单张图片不能超过 10MB。";
+  }
+  return "";
+}
+
+function render() {
+  countText.textContent = `已上传 ${images.length} 张`;
+  analyzeButton.disabled = isAnalyzing || images.length < MIN_IMAGES;
+  clearButton.disabled = isAnalyzing || images.length === 0;
+  input.disabled = isAnalyzing;
+
+  if (!message.textContent) {
+    if (images.length < MIN_IMAGES) {
+      setMessage("请至少上传 5 张朋友圈截图，信息越充分，建议越准确。");
+    } else {
+      setMessage("图片已准备好，可以开始分析。");
+    }
+  }
+
+  previewGrid.innerHTML = images.map((image) => `
+    <div class="preview-card">
+      <img src="${image.url}" alt="已上传的朋友圈截图" />
+      <button type="button" data-id="${image.id}" aria-label="删除这张图片">×</button>
+    </div>
+  `).join("");
+
+  previewGrid.querySelectorAll("button").forEach((button) => {
+    button.addEventListener("click", () => removeImage(button.dataset.id));
+  });
+}
+
+function removeImage(id) {
+  if (isAnalyzing) return;
+  const image = images.find((item) => item.id === id);
+  if (image) URL.revokeObjectURL(image.url);
+  images = images.filter((item) => item.id !== id);
+  clearMessage();
+  render();
+}
+
+function clearImages() {
+  if (isAnalyzing) return;
+  images.forEach((image) => URL.revokeObjectURL(image.url));
+  images = [];
+  result.hidden = true;
+  resultGrid.innerHTML = "";
+  clearMessage();
+  render();
+}
+
+async function analyze() {
+  if (images.length < MIN_IMAGES || isAnalyzing) return;
+
+  isAnalyzing = true;
+  loading.hidden = false;
+  result.hidden = true;
+  clearMessage();
+  setMessage("正在认真读 TA 的朋友圈...");
+  render();
+
+  const formData = new FormData();
+  images.forEach((image) => formData.append("images", image.file, image.file.name));
+
+  try {
+    const response = await fetch("/api/analyze", {
+      method: "POST",
+      body: formData
+    });
+
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(data.error || "分析失败，请稍后重试。");
+    }
+
+    renderResult(data);
+    setMessage("分析完成。");
+  } catch (error) {
+    setMessage(error.message || "分析失败，请稍后重试。", true);
+  } finally {
+    isAnalyzing = false;
+    loading.hidden = true;
+    render();
+  }
+}
+
+function renderResult(data) {
+  resultGrid.innerHTML = resultSections.map(([key, title]) => {
+    const items = Array.isArray(data[key]) ? data[key] : [];
+    const list = items.length ? items : ["这部分信息不足，建议补充更多包含文字或生活动态的截图。"];
+    return `
+      <article class="result-card">
+        <h3>${escapeHtml(title)}</h3>
+        <ul>
+          ${list.map((item) => `<li>${escapeHtml(String(item))}</li>`).join("")}
+        </ul>
+      </article>
+    `;
+  }).join("");
+  result.hidden = false;
+}
+
+function setMessage(text, isError = false) {
+  message.textContent = text;
+  message.classList.toggle("is-error", isError);
+}
+
+function clearMessage() {
+  message.textContent = "";
+  message.classList.remove("is-error");
+}
+
+function escapeHtml(value) {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
+}
+
+render();

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>朋友圈恋爱助攻分析</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main class="app">
+      <section class="hero">
+        <div class="hero__content">
+          <p class="eyebrow">Moments Insight</p>
+          <h1>朋友圈恋爱助攻分析</h1>
+          <p class="subtitle">上传 5 张以上 TA 的朋友圈截图，帮你找到自然靠近的聊天切入点。</p>
+        </div>
+      </section>
+
+      <section class="workspace" aria-label="上传分析区域">
+        <div class="upload-panel">
+          <div class="privacy-note">
+            请先确认截图不包含身份证号、手机号、住址、银行卡、聊天隐私等敏感信息。
+          </div>
+
+          <label class="upload-zone" for="imageInput">
+            <span class="upload-zone__icon" aria-hidden="true">+</span>
+            <span class="upload-zone__title">点击上传朋友圈截图</span>
+            <span class="upload-zone__hint">至少 5 张，建议包含文字、照片、生活动态、兴趣相关内容。</span>
+          </label>
+          <input id="imageInput" type="file" accept="image/jpeg,image/png,image/webp" multiple />
+
+          <div class="toolbar">
+            <span id="countText" class="count">已上传 0 张</span>
+            <div class="actions">
+              <button id="clearButton" class="button button--ghost" type="button" disabled>清空图片</button>
+              <button id="analyzeButton" class="button button--primary" type="button" disabled>开始分析</button>
+            </div>
+          </div>
+
+          <p id="message" class="message" role="status">请至少上传 5 张朋友圈截图，信息越充分，建议越准确。</p>
+          <div id="previewGrid" class="preview-grid" aria-live="polite"></div>
+        </div>
+
+        <div id="loading" class="loading" hidden>
+          <div class="loader" aria-hidden="true"></div>
+          <p>正在认真读 TA 的朋友圈...</p>
+        </div>
+
+        <section id="result" class="result" hidden>
+          <div class="result__header">
+            <h2>分析结果</h2>
+            <button id="reanalyzeButton" class="button button--ghost" type="button">重新分析</button>
+          </div>
+          <div id="resultGrid" class="result-grid"></div>
+        </section>
+      </section>
+    </main>
+
+    <script src="/app.js" type="module"></script>
+  </body>
+</html>
+
