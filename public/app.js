@@ -134,9 +134,10 @@ async function analyze() {
       body: formData
     });
 
-    const data = await response.json().catch(() => ({}));
+    const responseText = await response.text();
+    const data = parseJson(responseText);
     if (!response.ok) {
-      throw new Error(data.error || "分析失败，请稍后重试。");
+      throw new Error(data.error || getHttpErrorMessage(response.status, responseText));
     }
 
     renderResult(data);
@@ -183,6 +184,27 @@ function escapeHtml(value) {
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#039;");
+}
+
+function parseJson(value) {
+  try {
+    return JSON.parse(value);
+  } catch {
+    return {};
+  }
+}
+
+function getHttpErrorMessage(status, responseText) {
+  if (status === 404) {
+    return "线上 API 未部署成功，请确认 Vercel 项目包含 /api/analyze。";
+  }
+  if (status === 413) {
+    return "上传图片总体积过大，请减少图片数量或压缩后再试。";
+  }
+  if (responseText && responseText.length < 160) {
+    return responseText;
+  }
+  return "分析失败，请稍后重试。";
 }
 
 render();
